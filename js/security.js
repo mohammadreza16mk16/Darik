@@ -1,0 +1,13 @@
+// قفل برنامه و رمزنگاری پشتیبان (PBKDF2 + AES-GCM)
+const enc=new TextEncoder(),b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s);},un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function derive(pw,salt){const k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:210000},k,256));}
+const aes=async(pw,salt,use)=>crypto.subtle.importKey('raw',await derive(pw,salt),'AES-GCM',false,[use]);
+export async function encrypt(obj,pw){const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},await aes(pw,salt,'encrypt'),enc.encode(JSON.stringify(obj)));return {app:'daraeiban',enc:1,salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(c))};}
+export async function decrypt(f,pw){try{const p=await crypto.subtle.decrypt({name:'AES-GCM',iv:un(f.iv)},await aes(pw,un(f.salt),'decrypt'),un(f.data));return JSON.parse(new TextDecoder().decode(p));}catch{throw Error('رمز اشتباه است یا فایل آسیب دیده است.');}}
+const KEY='daraeiban-pin',stored=()=>JSON.parse(localStorage.getItem(KEY)||'null');
+const match=async(pin,s)=>b64(await derive(pin,un(s.salt)))===s.hash;
+export function lock(){const s=stored();if(!s||document.querySelector('#lock'))return Promise.resolve();document.body.classList.add('locked');const box=document.createElement('form');box.id='lock';box.innerHTML='<h1>دارایی‌بان</h1><input type="password" inputmode="numeric" aria-label="رمز" placeholder="رمز" required><button>ورود</button><p role="alert"></p>';document.body.append(box);
+ return new Promise(done=>{let wait=0;box.onsubmit=async e=>{e.preventDefault();e.stopPropagation();if(Date.now()<wait)return;if(await match(box.querySelector('input').value,s)){box.remove();document.body.classList.remove('locked');done();}else{wait=Date.now()+2000;box.querySelector('p').textContent='رمز اشتباه است. کمی صبر کنید.';}};});}
+export async function setPin(){const s=stored();if(s&&!await match(prompt('رمز فعلی:')||'',s))throw Error('رمز فعلی اشتباه است.');const pin=prompt('رمز جدید (۴ تا ۱۲ رقم؛ خالی = حذف قفل):');if(pin===null)return false;if(!pin){localStorage.removeItem(KEY);return true;}
+ if(!/^\d{4,12}$/.test(pin))throw Error('رمز باید ۴ تا ۱۲ رقم انگلیسی باشد.');const salt=crypto.getRandomValues(new Uint8Array(16));localStorage.setItem(KEY,JSON.stringify({salt:b64(salt),hash:b64(await derive(pin,salt))}));return true;}
+let hidden=0;globalThis.document?.addEventListener('visibilitychange',()=>{if(document.hidden)hidden=Date.now();else if(hidden&&Date.now()-hidden>60000)lock();});

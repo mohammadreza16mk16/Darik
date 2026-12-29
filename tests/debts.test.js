@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {schedule,addMonths,jalali,rows,totals} from '../js/debts.js';
+const base={principalRial:120_000_000,rate:24,count:12,startDate:'2026-03-21'};
+const total=m=>schedule({...base,method:m}).reduce((s,i)=>s+i.amountRial,0);
+test('سه روش سود',()=>{assert.equal(total('flat'),148_800_000);assert.equal(total('equal'),135_600_000);assert.ok(Math.abs(total('annuity')-136_165_830)<20);});
+test('بدون سود، جمع دقیق اصل',()=>assert.equal(schedule({...base,rate:0,principalRial:100,count:3}).reduce((s,i)=>s+i.amountRial,0),100));
+test('ماه شمسی و انتهای ماه',()=>{assert.deepEqual(jalali('2026-03-21'),[1405,1,1]);assert.deepEqual(jalali(addMonths('2026-09-22',1)),[1405,7,30]);
+ assert.deepEqual(jalali(addMonths('2026-09-22',0)),[1405,6,31]);});
+test('وضعیت، یادآور و جمع‌ها',()=>{const d={debts:[{id:'d',amountRial:300,remindDays:3}],installments:['2026-12-01','2026-12-31','2027-03-01'].map((dueDate,n)=>({id:'i'+n,debtId:'d',n,dueDate,amountRial:100})),expenses:[{debtId:'d',installmentId:'i1',amountRial:40,date:'2026-12-28'},{debtId:'d',installmentId:'i2',amountRial:5,date:'2026-12-28',deletedAt:'x'}]};
+ assert.deepEqual(rows(d,'2026-12-29').map(x=>[x.status,x.remind]),[['overdue',true],['partial',true],['upcoming',false]]);
+ assert.deepEqual(totals(d,'2026-12-29'),{total:260,paid:40,count:3,overdue:100,monthPaid:40,next30:60});});

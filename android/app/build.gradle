@@ -1,0 +1,11 @@
+plugins { id 'com.android.application' }
+def web = layout.buildDirectory.dir('web')
+tasks.register('copyWeb', Copy) { from('../..') { include 'index.html','style.css','js/**','fonts/**','icons/**','manifest.webmanifest' }; into web }
+android {
+  namespace 'ir.daraeiban.app'; compileSdk 35
+  defaultConfig { applicationId 'ir.daraeiban.app'; minSdk 26; targetSdk 35; versionCode 10; versionName '1.0.0' }
+  sourceSets { main { assets.srcDirs = [web.get().asFile] } }
+  signingConfigs { release { def p = System.getenv('KEYSTORE'); if (p) { storeFile file(p); storePassword System.getenv('KS_PASS'); keyAlias System.getenv('KEY_ALIAS'); keyPassword System.getenv('KS_PASS') } } }
+  buildTypes { release { if (System.getenv('KEYSTORE')) signingConfig signingConfigs.release } }
+}
+preBuild.dependsOn 'copyWeb'
